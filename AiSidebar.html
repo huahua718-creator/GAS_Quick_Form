@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      font-family: "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      color: #202124;
+      background: #f8f9fa;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* 頂部列 */
+    .topbar {
+      background: #1a73e8;
+      color: #fff;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .topbar-title {
+      font-weight: bold;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .topbar-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .icon-btn {
+      background: rgba(255,255,255,0.18);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .icon-btn:hover { background: rgba(255,255,255,0.3); }
+
+    /* API 設定抽屜 */
+    .settings-panel {
+      background: #fff;
+      border-bottom: 1px solid #dadce0;
+      padding: 10px 12px;
+      display: none;
+      flex-shrink: 0;
+    }
+    .settings-panel.open { display: block; }
+    .field { margin-bottom: 8px; }
+    .field label {
+      display: block;
+      font-weight: bold;
+      font-size: 12px;
+      margin-bottom: 3px;
+      color: #3c4043;
+    }
+    .field input, .field select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .field-hint {
+      font-size: 11px;
+      color: #5f6368;
+      margin-top: 3px;
+      line-height: 1.4;
+    }
+    .field-hint a { color: #1a73e8; text-decoration: none; }
+    .settings-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    /* 進度狀態條 */
+    .status-bar {
+      background: #fff;
+      border-bottom: 1px solid #e0e0e0;
+      padding: 8px 12px;
+      flex-shrink: 0;
+    }
+    .status-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      font-weight: bold;
+      color: #3c4043;
+    }
+    .status-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .pill {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      border: 1px solid #dadce0;
+      background: #f1f3f4;
+      color: #5f6368;
+    }
+    .pill.ok {
+      background: #e6f4ea;
+      border-color: #ceead6;
+      color: #137333;
+    }
+    .pill.warn {
+      background: #fef7e0;
+      border-color: #fde293;
+      color: #b06000;
+    }
+    .status-warnings {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #b06000;
+      background: #fef7e0;
+      border-radius: 4px;
+      padding: 5px 7px;
+      line-height: 1.4;
+      display: none;
+    }
+
+    /* 對話區 */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 10px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      max-width: 100%;
+    }
+    .msg-row.user { align-items: flex-end; }
+    .msg-row.assistant { align-items: flex-start; }
+
+    .bubble {
+      padding: 8px 11px;
+      border-radius: 10px;
+      line-height: 1.5;
+      word-break: break-word;
+      max-width: 94%;
+    }
+    .msg-row.user .bubble {
+      background: #1a73e8;
+      color: #fff;
+      border-bottom-right-radius: 3px;
+    }
+    .msg-row.assistant .bubble {
+      background: #fff;
+      color: #202124;
+      border: 1px solid #e0e0e0;
+      border-bottom-left-radius: 3px;
+    }
+    .msg-row.error .bubble {
+      background: #fce8e6;
+      color: #a50e0e;
+      border: 1px solid #f6aea9;
+    }
+
+    /* 快捷提示按鈕 */
+    .quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .chip {
+      background: #e8f0fe;
+      color: #1967d2;
+      border: 1px solid #d2e3fc;
+      border-radius: 14px;
+      padding: 4px 9px;
+      font-size: 11px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .chip:hover { background: #d2e3fc; }
+
+    /* AI 建議操作預覽卡片 */
+    .action-card {
+      margin-top: 6px;
+      width: 100%;
+      background: #fff;
+      border: 1px solid #1a73e8;
+      border-left: 4px solid #1a73e8;
+      border-radius: 6px;
+      padding: 9px 10px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    }
+    .action-card.warning {
+      border-color: #f29900;
+      border-left-color: #f29900;
+    }
+    .action-card.danger {
+      border-color: #d93025;
+      border-left-color: #d93025;
+    }
+    .action-title {
+      font-weight: bold;
+      font-size: 12.5px;
+      margin-bottom: 4px;
+      color: #202124;
+    }
+    .action-summary {
+      font-size: 12px;
+      color: #5f6368;
+      margin-bottom: 6px;
+      line-height: 1.4;
+    }
+    .preview-box {
+      background: #f8f9fa;
+      border: 1px solid #e0e0e0;
+      border-radius: 4px;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+      font-size: 11.5px;
+      max-height: 190px;
+      overflow-y: auto;
+      line-height: 1.45;
+    }
+    .preview-q {
+      padding: 3px 0;
+      border-bottom: 1px dashed #e0e0e0;
+    }
+    .preview-q:last-child { border-bottom: none; }
+    .q-badge {
+      display: inline-block;
+      background: #e8f0fe;
+      color: #1967d2;
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-right: 4px;
+    }
+    .action-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .action-result {
+      margin-top: 6px;
+      font-size: 11.5px;
+      padding: 5px 7px;
+      border-radius: 4px;
+      background: #e6f4ea;
+      color: #137333;
+      line-height: 1.4;
+    }
+    .action-result.fail {
+      background: #fce8e6;
+      color: #a50e0e;
+    }
+
+    /* 通用按鈕 */
+    .btn {
+      border: none;
+      border-radius: 4px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: #1a73e8; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #1557b0; }
+    .btn-success { background: #188038; color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #137333; }
+    .btn-danger { background: #d93025; color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: #b31412; }
+    .btn-ghost {
+      background: #fff;
+      color: #5f6368;
+      border: 1px solid #dadce0;
+    }
+    .btn-ghost:hover:not(:disabled) { background: #f1f3f4; }
+
+    /* 底部輸入區 */
+    .composer {
+      background: #fff;
+      border-top: 1px solid #dadce0;
+      padding: 8px 10px;
+      flex-shrink: 0;
+    }
+    .composer textarea {
+      width: 100%;
+      border: 1px solid #dadce0;
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-family: inherit;
+      font-size: 12.5px;
+      resize: none;
+      min-height: 54px;
+      max-height: 120px;
+      outline: none;
+    }
+    .composer textarea:focus { border-color: #1a73e8; }
+    .composer-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 6px;
+    }
+    .composer-tip {
+      font-size: 11px;
+      color: #80868b;
+    }
+    .loading-dots {
+      font-size: 12px;
+      color: #5f6368;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- 頂部列 -->
+  <div class="topbar">
+    <div class="topbar-title">🤖 AI 表單指揮官</div>
+    <div class="topbar-actions">
+      <button class="icon-btn" onclick="refreshWorkspaceState()" title="重新掃描試算表進度">🔄</button>
+      <button class="icon-btn" onclick="toggleSettings()">⚙️ API</button>
+    </div>
+  </div>
+
+  <!-- API 設定抽屜 -->
+  <div id="settingsPanel" class="settings-panel">
+    <div class="field">
+      <label>AI 服務商</label>
+      <select id="providerSelect" onchange="onProviderChange()">
+        <option value="gemini">Google Gemini（推薦，免費額度高）</option>
+        <option value="openai">OpenAI 相容 API（OpenAI / Groq / OpenRouter）</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>模型名稱</label>
+      <input type="text" id="modelInput" placeholder="gemini-4-hydrogen">
+      <div class="field-hint">免費推薦：<code>gemini-4-hydrogen</code>（均衡）或 <code>gemini-3.5-flash-lite</code>（極速）</div>
+    </div>
+    <div class="field" id="baseUrlGroup" style="display:none;">
+      <label>API Base URL</label>
+      <input type="text" id="baseUrlInput" placeholder="https://api.openai.com/v1">
+    </div>
+    <div class="field">
+      <label>API Key <span id="apiKeyStatus" style="font-weight:normal; color:#188038;"></span></label>
+      <input type="password" id="apiKeyInput" placeholder="選填：輸入個人金鑰以使用自己的額度">
+      <div class="field-hint">
+        留空時會自動使用公用免費額度；填寫個人金鑰後僅存於您的 Google 帳號，不會外洩。<br>
+        申請免費 Key：<a href="https://aistudio.google.com/apikey" target="_blank">Google AI Studio</a>
+      </div>
+    </div>
+    <div class="settings-actions">
+      <button class="btn btn-primary" style="flex:1;" onclick="saveSettings()">💾 儲存設定</button>
+      <button id="clearKeyBtn" class="btn btn-ghost" style="display:none;" onclick="clearPersonalKey()" title="清除個人金鑰">🗑️ 清除金鑰</button>
+      <button class="btn btn-ghost" onclick="toggleSettings(false)">關閉</button>
+    </div>
+    <div id="settingsMsg" style="margin-top:6px; font-size:11.5px;"></div>
+  </div>
+
+  <!-- 即時狀態進度條 -->
+  <div class="status-bar">
+    <div class="status-header" onclick="toggleStatusDetail()">
+      <span id="statusTitle">📊 正在掃描試算表狀態...</span>
+      <span id="statusToggleIcon">▾</span>
+    </div>
+    <div id="statusBody">
+      <div id="statusPills" class="status-pills"></div>
+      <div id="statusWarnings" class="status-warnings"></div>
+    </div>
+  </div>
+
+  <!-- 對話區 -->
+  <div id="chatArea" class="chat-area"></div>
+
+  <!-- 底部輸入框 -->
+  <div class="composer">
+    <textarea id="userInput" placeholder="貼上活動簡章，或直接說：幫我建一個校外教學報名表..." onkeydown="handleInputKeydown(event)"></textarea>
+    <div class="composer-footer">
+      <button class="btn btn-ghost" style="padding:4px 8px; font-size:11px;" onclick="clearChat()">清除對話</button>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span class="composer-tip">Enter 送出</span>
+        <button id="sendBtn" class="btn btn-primary" onclick="sendMessage()">送出 ➤</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let chatHistory = [];
+  let isBusy = false;
+  let statusExpanded = true;
+  let currentWorkspaceState = null;
+
+  window.onload = function() {
+    renderWelcomeMessage();
+    refreshWorkspaceState(true);
+  };
+
+  function toggleSettings(forceState) {
+    const panel = document.getElementById('settingsPanel');
+    if (typeof forceState === 'boolean') {
+      panel.classList.toggle('open', forceState);
+    } else {
+      panel.classList.toggle('open');
+    }
+  }
+
+  function toggleStatusDetail() {
+    statusExpanded = !statusExpanded;
+    document.getElementById('statusBody').style.display = statusExpanded ? 'block' : 'none';
+    document.getElementById('statusToggleIcon').textContent = statusExpanded ? '▾' : '▸';
+  }
+
+  function onProviderChange() {
+    const provider = document.getElementById('providerSelect').value;
+    const modelInput = document.getElementById('modelInput');
+    const baseUrlGroup = document.getElementById('baseUrlGroup');
+    if (provider === 'openai') {
+      baseUrlGroup.style.display = 'block';
+      if (!modelInput.value || modelInput.value.indexOf('gemini') === 0) {
+        modelInput.value = 'gpt-4o-mini';
+      }
+    } else {
+      baseUrlGroup.style.display = 'none';
+      if (!modelInput.value || modelInput.value.indexOf('gpt') === 0) {
+        modelInput.value = 'gemini-4-hydrogen';
+      }
+    }
+  }
+
+  function applySettingsToForm(settings) {
+    if (!settings) return;
+    document.getElementById('providerSelect').value = settings.provider || 'gemini';
+    document.getElementById('modelInput').value = settings.model || 'gemini-4-hydrogen';
+    document.getElementById('baseUrlInput').value = settings.baseUrl || 'https://api.openai.com/v1';
+    document.getElementById('baseUrlGroup').style.display = settings.provider === 'openai' ? 'block' : 'none';
+    if (settings.keySource === 'public_proxy') {
+      document.getElementById('apiKeyStatus').textContent = '（使用公用免費額度）';
+    } else if (settings.keySource === 'user') {
+      document.getElementById('apiKeyStatus').textContent = `（個人金鑰：${settings.apiKeyHint}）`;
+    } else {
+      document.getElementById('apiKeyStatus').textContent = '（尚未設定）';
+    }
+    const clearBtn = document.getElementById('clearKeyBtn');
+    if (clearBtn) {
+      clearBtn.style.display = settings.hasPersonalKey ? 'inline-block' : 'none';
+    }
+  }
+
+  function clearPersonalKey() {
+    saveSettings(true);
+  }
+
+  function saveSettings(clearKey) {
+    const payload = {
+      provider: document.getElementById('providerSelect').value,
+      model: document.getElementById('modelInput').value.trim(),
+      baseUrl: document.getElementById('baseUrlInput').value.trim(),
+      apiKey: clearKey ? '' : document.getElementById('apiKeyInput').value.trim(),
+      clearApiKey: clearKey === true
+    };
+    const msgEl = document.getElementById('settingsMsg');
+    msgEl.style.color = '#5f6368';
+    msgEl.textContent = '⏳ 儲存中...';
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (res && res.success) {
+          msgEl.style.color = '#137333';
+          msgEl.textContent = res.message;
+          document.getElementById('apiKeyInput').value = '';
+          applySettingsToForm(res.settings);
+          setTimeout(() => toggleSettings(false), 900);
+        } else {
+          msgEl.style.color = '#a50e0e';
+          msgEl.textContent = (res && res.message) || '儲存失敗';
+        }
+      })
+      .withFailureHandler(function(err) {
+        msgEl.style.color = '#a50e0e';
+        msgEl.textContent = '❌ 錯誤：' + err.message;
+      })
+      .saveAiSettings(payload);
+  }
+
+  function refreshWorkspaceState(autoOpenSettingsIfNoKey) {
+    document.getElementById('statusTitle').textContent = '📊 正在掃描試算表狀態...';
+    google.script.run
+      .withSuccessHandler(function(state) {
+        currentWorkspaceState = state;
+        renderWorkspaceState(state);
+        if (state && state.settings) {
+          applySettingsToForm(state.settings);
+          if (autoOpenSettingsIfNoKey && !state.settings.hasApiKey) {
+            toggleSettings(true);
+          }
+        }
+      })
+      .withFailureHandler(function(err) {
+        document.getElementById('statusTitle').textContent = '⚠️ 無法讀取狀態：' + err.message;
+      })
+      .getAiWorkspaceState();
+  }
+
+  function renderWorkspaceState(state) {
+    if (!state) return;
+    document.getElementById('statusTitle').textContent = `📊 ${state.docName || '試算表'} 進度`;
+
+    const pills = [];
+    const warnings = [];
+
+    if (state.rawSheet.studentCount > 0) {
+      pills.push({ text: `✅ 名單 ${state.rawSheet.studentCount}人/${state.rawSheet.classCount}班`, cls: state.rawSheet.hasIdInColC ? 'ok' : 'warn' });
+    } else {
+      pills.push({ text: '⬜ 原始名單未填', cls: '' });
+    }
+    if (state.rawSheet.warning) warnings.push('• ' + state.rawSheet.warning);
+
+    if (state.teacherSheet.teacherCount > 0) {
+      pills.push({ text: `✅ 導師 ${state.teacherSheet.teacherCount}班`, cls: state.teacherSheet.missingEmailCount > 0 ? 'warn' : 'ok' });
+    } else {
+      pills.push({ text: '⬜ 導師名單未填', cls: '' });
+    }
+    if (state.teacherSheet.warning) warnings.push('• ' + state.teacherSheet.warning);
+
+    const qCount = (state.formConfig.questions || []).length;
+    if (qCount > 0) {
+      pills.push({ text: `✅ 題目 ${qCount}題`, cls: 'ok' });
+    } else {
+      pills.push({ text: '⬜ 題目未設', cls: '' });
+    }
+
+    if (state.classSheets.count > 0) {
+      pills.push({ text: `✅ 分頁 ${state.classSheets.count}班`, cls: 'ok' });
+    } else {
+      pills.push({ text: '⬜ 班級分頁未建', cls: '' });
+    }
+
+    if (state.formConfig.responseCount > 0) {
+      pills.push({ text: `📝 已報名 ${state.formConfig.responseCount}筆`, cls: 'ok' });
+    }
+
+    const pillsEl = document.getElementById('statusPills');
+    pillsEl.innerHTML = pills.map(p => `<span class="pill ${p.cls}">${escapeHtml(p.text)}</span>`).join('');
+
+    const warnEl = document.getElementById('statusWarnings');
+    if (warnings.length > 0) {
+      warnEl.style.display = 'block';
+      warnEl.innerHTML = warnings.map(w => escapeHtml(w)).join('<br>');
+    } else {
+      warnEl.style.display = 'none';
+    }
+  }
+
+  function renderWelcomeMessage() {
+    const chat = document.getElementById('chatArea');
+    chat.innerHTML = '';
+    const row = document.createElement('div');
+    row.className = 'msg-row assistant';
+    row.innerHTML = `
+      <div class="bubble">
+        👋 您好！我是 <b>AI 表單指揮官</b>。<br>
+        您可以直接貼上活動簡章，或用口語告訴我想要的表單題目、金額與折扣，我會自動轉換成系統格式並讓您一鍵套用！
+        <div class="quick-chips">
+          <button class="chip" onclick="sendQuickPrompt('請幫我檢查目前試算表的進度，還缺哪些步驟？')">📋 檢查缺什麼步驟</button>
+          <button class="chip" onclick="sendQuickPrompt('幫我建立空白的「原始名單」與「導師名單」範本分頁')">🛠️ 建立名單範本</button>
+          <button class="chip" onclick="sendQuickPrompt('幫我設計一個校外教學報名表：要問葷素、選便當（排骨飯100、雞腿飯110）、身分別折扣（低收半價、一般原價）、加購飲料20元，最後自動算總計。')">✨ 試建校外教學表單</button>
+          <button class="chip" onclick="sendQuickPrompt('我要怎麼把表單部署成網址發給學生填寫？')">🚀 如何部署給學生</button>
+        </div>
+      </div>
+    `;
+    chat.appendChild(row);
+  }
+
+  function sendQuickPrompt(text) {
+    if (isBusy) return;
+    document.getElementById('userInput').value = text;
+    sendMessage();
+  }
+
+  function clearChat() {
+    if (isBusy) return;
+    chatHistory = [];
+    renderWelcomeMessage();
+  }
+
+  function handleInputKeydown(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  }
+
+  function sendMessage() {
+    if (isBusy) return;
+    const input = document.getElementById('userInput');
+    const text = input.value.trim();
+    if (!text) return;
+
+    input.value = '';
+    appendTextBubble('user', text);
+
+    const loadingRow = appendLoadingBubble();
+    setBusy(true);
+
+    const historySnapshot = chatHistory.slice(-10);
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        loadingRow.remove();
+        setBusy(false);
+
+        if (!res || !res.success) {
+          appendTextBubble('error', (res && res.error) || '發生未知錯誤，請稍後再試。');
+          if (res && res.needApiKey) {
+            toggleSettings(true);
+          }
+          return;
+        }
+
+        if (res.workspaceState) {
+          currentWorkspaceState = res.workspaceState;
+          renderWorkspaceState(res.workspaceState);
+        }
+
+        chatHistory.push({ role: 'user', content: text });
+        chatHistory.push({ role: 'assistant', content: res.reply });
+
+        appendAssistantResponse(res.reply, res.proposedAction);
+      })
+      .withFailureHandler(function(err) {
+        loadingRow.remove();
+        setBusy(false);
+        appendTextBubble('error', '❌ 呼叫失敗：' + err.message);
+      })
+      .askAiAssistant(text, historySnapshot);
+  }
+
+  function setBusy(flag) {
+    isBusy = flag;
+    document.getElementById('sendBtn').disabled = flag;
+  }
+
+  function appendTextBubble(role, text) {
+    const chat = document.getElementById('chatArea');
+    const row = document.createElement('div');
+    row.className = 'msg-row ' + role;
+    row.innerHTML = `<div class="bubble">${formatText(text)}</div>`;
+    chat.appendChild(row);
+    chat.scrollTop = chat.scrollHeight;
+    return row;
+  }
+
+  function appendLoadingBubble() {
+    const chat = document.getElementById('chatArea');
+    const row = document.createElement('div');
+    row.className = 'msg-row assistant';
+    row.innerHTML = `<div class="bubble loading-dots">🤖 AI 正在思考與檢查試算表...</div>`;
+    chat.appendChild(row);
+    chat.scrollTop = chat.scrollHeight;
+    return row;
+  }
+
+  function appendAssistantResponse(reply, action) {
+    const chat = document.getElementById('chatArea');
+    const row = document.createElement('div');
+    row.className = 'msg-row assistant';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = formatText(reply);
+    row.appendChild(bubble);
+
+    if (action && action.type && action.type !== 'NONE') {
+      row.appendChild(buildActionCard(action));
+    }
+
+    chat.appendChild(row);
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  function buildActionCard(action) {
+    const card = document.createElement('div');
+    const risk = action.riskLevel || 'safe';
+    card.className = 'action-card ' + (risk === 'danger' ? 'danger' : (risk === 'warning' ? 'warning' : ''));
+
+    let previewHtml = '';
+    if (action.type === 'UPDATE_FORM_CONFIG' && action.payload) {
+      const p = action.payload;
+      const lines = [];
+      if (p.description) lines.push(`<div><b>說明：</b>${escapeHtml(p.description)}</div>`);
+      if (p.startTime || p.endTime) {
+        lines.push(`<div><b>時間：</b>${escapeHtml(p.startTime || '不限')} ～ ${escapeHtml(p.endTime || '不限')}</div>`);
+      }
+      if (Array.isArray(p.questions) && p.questions.length > 0) {
+        lines.push('<div style="margin-top:4px;"><b>題目清單：</b></div>');
+        p.questions.forEach((q, idx) => {
+          const optText = q.options ? `<div style="color:#5f6368; margin-left:4px;">選項：${escapeHtml(q.options)}</div>` : '';
+          lines.push(`
+            <div class="preview-q">
+              <span class="q-badge">${escapeHtml(q.type)}</span>
+              <b>${idx + 1}. ${escapeHtml(q.title)}</b>
+              ${optText}
+            </div>
+          `);
+        });
+      }
+      previewHtml = `<div class="preview-box">${lines.join('')}</div>`;
+    }
+
+    const btnClass = risk === 'danger' ? 'btn-danger' : 'btn-success';
+    const btnLabel = risk === 'danger' ? '⚠️ 確認執行' : '✅ 確認套用';
+
+    card.innerHTML = `
+      <div class="action-title">⚡ ${escapeHtml(action.title || '建議操作')}</div>
+      ${action.summary ? `<div class="action-summary">${escapeHtml(action.summary)}</div>` : ''}
+      ${previewHtml}
+      <div class="action-btns">
+        <button class="btn ${btnClass} js-confirm" style="flex:1;">${btnLabel}</button>
+        <button class="btn btn-ghost js-skip">略過</button>
+      </div>
+      <div class="js-result"></div>
+    `;
+
+    const confirmBtn = card.querySelector('.js-confirm');
+    const skipBtn = card.querySelector('.js-skip');
+    const resultEl = card.querySelector('.js-result');
+
+    confirmBtn.onclick = function() {
+      confirmBtn.disabled = true;
+      skipBtn.disabled = true;
+      confirmBtn.textContent = '⏳ 執行中...';
+
+      google.script.run
+        .withSuccessHandler(function(res) {
+          confirmBtn.textContent = (res && res.success) ? '✅ 已執行' : '❌ 執行失敗';
+          resultEl.innerHTML = `<div class="action-result ${(res && res.success) ? '' : 'fail'}">${escapeHtml((res && res.message) || '已完成')}</div>`;
+          if (res && res.workspaceState) {
+            currentWorkspaceState = res.workspaceState;
+            renderWorkspaceState(res.workspaceState);
+          }
+          const chat = document.getElementById('chatArea');
+          chat.scrollTop = chat.scrollHeight;
+        })
+        .withFailureHandler(function(err) {
+          confirmBtn.disabled = false;
+          skipBtn.disabled = false;
+          confirmBtn.textContent = btnLabel;
+          resultEl.innerHTML = `<div class="action-result fail">❌ 錯誤：${escapeHtml(err.message)}</div>`;
+        })
+        .executeAiAction(action);
+    };
+
+    skipBtn.onclick = function() {
+      confirmBtn.disabled = true;
+      skipBtn.disabled = true;
+      skipBtn.textContent = '已略過';
+    };
+
+    return card;
+  }
+
+  function escapeHtml(str) {
+    return String(str === null || str === undefined ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatText(str) {
+    return escapeHtml(str)
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/\n/g, '<br>');
+  }
+</script>
+</body>
+</html>

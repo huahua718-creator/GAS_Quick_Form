@@ -8,10 +8,11 @@ function doGet() {
 
 // 試算表上方新增功能選單（已更新為最新 0~5 步驟）
 // 試算表選單 (新增：一鍵產生說明分頁)
-// 更新選單（新增步驟 6）
+// 更新選單（新增步驟 6）p
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('🚀 自動化工具')
+    .addItem('🤖 開啟 AI 建表助理（側邊欄）', 'openAiSidebar')
     .addItem('📖 建立/更新『使用說明』分頁', 'createHelpSheet')
     .addSeparator()
     .addItem('0. 一鍵清空，開始新的報名', 'clearAllData')
@@ -73,7 +74,7 @@ function getFormAdminConfig() {
       const qTitle = rawQuestions[0][c];
       const qType = String(rawQuestions[1][c]).trim();
       const qOptions = rawQuestions[2][c];
-      
+
       if (!qTitle && !qType) continue;
 
       questions.push({
@@ -92,8 +93,9 @@ function getFormAdminConfig() {
   };
 }
 
-// 儲存管理端設定資料並同步班級表頭
-function saveFormAdminConfig(payload) {
+// 儲存管理端設定資料並同步班級表頭（silent=true 時不跳出 alert，供 AI 助理呼叫）
+function saveFormAdminConfig(payload, silent) {
+  const isSilent = silent === true;
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let respSheet = ss.getSheetByName("表單回復");
 
@@ -123,23 +125,50 @@ function saveFormAdminConfig(payload) {
   }
 
   // 3. 寫入新的題目資料 (寫入第 1~3 列)
+  const questionHeaders = [];
   if (payload.questions && payload.questions.length > 0) {
     const titles = [];
     const types = [];
     const options = [];
 
     payload.questions.forEach(q => {
-      titles.push(q.title || "");
+      const title = q.title || "";
+      titles.push(title);
       types.push(q.type || "簡答");
       options.push(q.options || "");
+      questionHeaders.push(title);
     });
 
     respSheet.getRange(1, 6, 3, payload.questions.length).setValues([titles, types, options]);
   }
 
-  // 4. 自動同步更新班級分頁表頭
-  initClassSheets();
+  // 同步更新「表單回復」第 4 列總表頭（即使尚未貼上原始名單也能保持結構完整）
+  const fullRespHeaders = ["班級", "座號", "學號", "姓名", "時間"].concat(questionHeaders);
+  respSheet.getRange(4, 1, 1, fullRespHeaders.length).setValues([fullRespHeaders]).setFontWeight("bold");
 
+  // 4. 自動同步更新班級分頁表頭
+  if (isSilent) {
+    const rawSheet = ss.getSheetByName("原始名單");
+    if (rawSheet && rawSheet.getLastRow() > 1) {
+      const syncRes = initClassSheets(true);
+      return {
+        success: true,
+        classSynced: !!(syncRes && syncRes.success),
+        classCount: (syncRes && syncRes.classCount) || 0,
+        message: (syncRes && syncRes.success)
+          ? `✅ 已儲存表單設定（共 ${questionHeaders.length} 題），並同步更新 ${syncRes.classCount} 個班級分頁！`
+          : `✅ 已儲存表單設定（共 ${questionHeaders.length} 題），但班級分頁未同步：${(syncRes && syncRes.message) || ""}`
+      };
+    }
+    return {
+      success: true,
+      classSynced: false,
+      classCount: 0,
+      message: `✅ 已儲存表單設定（共 ${questionHeaders.length} 題）！目前尚未填寫『原始名單』，貼上學生名單後可再建立班級分頁。`
+    };
+  }
+
+  initClassSheets(false);
   return { success: true };
 }
 
@@ -162,23 +191,26 @@ function getColLetter(colIndex) {
   return letter;
 }
 
-// 根據原始名單自動建立各班分頁 (已加入 A1 班級標題與底部 SUM 加總公式)
-function initClassSheets() {
+// 根據原始名單自動建立各班分頁 (已加入 A1 班級標題與底部 SUM 加總公式；silent=true 時不跳 alert)
+function initClassSheets(silent) {
+  const isSilent = silent === true;
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const rawSheet = ss.getSheetByName("原始名單");
   const respSheet = ss.getSheetByName("表單回復");
 
   if (!rawSheet || !respSheet) {
-    SpreadsheetApp.getUi().alert("❌ 找不到『原始名單』或『表單回復』分頁！");
-    return;
+    const msg = "❌ 找不到『原始名單』或『表單回復』分頁！";
+    if (!isSilent) SpreadsheetApp.getUi().alert(msg);
+    return { success: false, message: msg, classCount: 0 };
   }
 
   const rawData = rawSheet.getDataRange().getValues();
 
   // 檢查第二列起是否有學生資料
   if (rawData.length <= 1) {
-    SpreadsheetApp.getUi().alert("⚠️『原始名單』第 2 列起沒有學生資料！請先貼上資料後再執行本功能。");
-    return;
+    const msg = "⚠️『原始名單』第 2 列起沒有學生資料！請先貼上資料後再執行本功能。";
+    if (!isSilent) SpreadsheetApp.getUi().alert(msg);
+    return { success: false, message: msg, classCount: 0 };
   }
 
   // 1. 動態抓取「原始名單」基本欄位標題 (座號, 學號, 姓名, 生日...)
@@ -255,9 +287,14 @@ function initClassSheets() {
 
   try {
     syncAllExportedClassSheets_(false);
-  } catch (e) {}
+  } catch (e) { }
 
-  SpreadsheetApp.getUi().alert("✅ 班級分頁已建立完成！\n已更新 A1 班級標題，並於底部自動加入金額加總公式。");
+  const classCount = Object.keys(classMap).length;
+  const doneMsg = `✅ 班級分頁已建立完成（共 ${classCount} 班）！\n已更新 A1 班級標題，並於底部自動加入金額加總公式。`;
+  if (!isSilent) {
+    SpreadsheetApp.getUi().alert(doneMsg);
+  }
+  return { success: true, message: doneMsg, classCount: classCount };
 }
 
 // 依班級名稱尋找對應的班級分頁（容許前後空白與「班」字尾差異）
@@ -354,7 +391,7 @@ function syncClassSheetContent_(sourceSheet, targetSs) {
   const destSheet = findClassSheet_(targetSs, sheetName) || targetSs.getSheets()[0];
 
   if (destSheet && lastRow > 0 && lastCol > 0 &&
-      destSheet.getLastRow() === lastRow && destSheet.getLastColumn() === lastCol) {
+    destSheet.getLastRow() === lastRow && destSheet.getLastColumn() === lastCol) {
     const srcRange = sourceSheet.getRange(1, 1, lastRow, lastCol);
     const values = srcRange.getValues();
     const formulas = srcRange.getFormulas();
@@ -559,9 +596,9 @@ function exportAndEmailSheets() {
 
       const subject = `【報名統計通知】${docName} - ${classLabel} 學生報名結果`;
       const body = `${teacherName} 老師您好：\n\n` +
-                   `這是貴班（${classLabel}）在「${docName}」活動的學生報名統計表：\n\n` +
-                   `🔗 統計表連結（將隨報名狀況動態更新）：\n${fileUrl}\n\n` +
-                   `此信件為系統自動發送，之後若有學生新增或修改報名，開啟同一連結重新整理即可即時查看最新名單。`;
+        `這是貴班（${classLabel}）在「${docName}」活動的學生報名統計表：\n\n` +
+        `🔗 統計表連結（將隨報名狀況動態更新）：\n${fileUrl}\n\n` +
+        `此信件為系統自動發送，之後若有學生新增或修改報名，開啟同一連結重新整理即可即時查看最新名單。`;
 
       MailApp.sendEmail(email, subject, body);
       if (isReused) {
@@ -648,7 +685,7 @@ function getFormConfig() {
 
   const lastCol = respSheet.getLastColumn();
   const questions = [];
-  
+
   if (lastCol >= 6) {
     const rawQuestions = respSheet.getRange(1, 6, 3, lastCol - 5).getValues();
     for (let c = 0; c < rawQuestions[0].length; c++) {
@@ -846,7 +883,7 @@ function saveRegistration(formData) {
     // C. 即時同步更新已匯出的導師獨立試算表
     try {
       syncExportedClassSheet_(classSheet);
-    } catch (syncErr) {}
+    } catch (syncErr) { }
 
     return { success: true, isUpdate: existingRespRow !== -1 };
   } finally {
@@ -926,7 +963,7 @@ function submitForm(payload) {
     classSheet.getRange(payload.rowIndex, startCol, 1, classUpdateValues.length).setValues([classUpdateValues]);
     try {
       syncExportedClassSheet_(classSheet);
-    } catch (syncErr) {}
+    } catch (syncErr) { }
   }
 
   return { success: true, totalAmount: totalAmount };
@@ -977,7 +1014,7 @@ function createHelpSheet() {
   const docsData = [
     ["🚀 自動化報名系統 — 各分頁格式與讀取邏輯說明", "", ""],
     ["", "", ""],
-    
+
     ["📄 1.『原始名單』分頁", "", ""],
     ["欄位名稱", "格式要求", "系統讀取與運作邏輯"],
     ["第 1 列 (表頭)", "A欄：班級\nB欄起：座號、學號、姓名、生日...", "B欄起的名稱會自動當作各班分頁的個人基本資料欄位（可自由增加/修改欄位名稱）。"],
@@ -1009,7 +1046,7 @@ function createHelpSheet() {
 
   // 格式美化
   sheet.getRange("A1").setFontSize(14).setFontWeight("bold").setFontColor("#1a73e8");
-  
+
   const sectionRows = [3, 10, 17, 24];
   sectionRows.forEach(row => {
     sheet.getRange(row, 1, 1, 3).merge()
@@ -1047,7 +1084,7 @@ function getClassListForReceipt() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheets = ss.getSheets();
   const ignoreSheets = ["表單回復", "原始名單", "導師名單", "📜 使用說明"];
-  
+
   const classList = ["ALL"]; // ALL 代表全校班級
   sheets.forEach(sheet => {
     const name = sheet.getName();

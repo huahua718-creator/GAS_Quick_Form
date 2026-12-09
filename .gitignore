@@ -12,3 +12,6 @@ Thumbs.db
 # Environment variables
 .env
 .env*.local
+
+# Project default AI API key (local / GAS only, never commit to Git)
+AiDefaultKey.js
